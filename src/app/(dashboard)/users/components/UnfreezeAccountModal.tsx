@@ -78,15 +78,19 @@ export default function UnfreezeAccountModal({
   frozenOn = "28 Nov 2026 by Chidi E.",
   reason = "Suspicious activity under investigation",
   onClose,
+  onConfirm,
 }: {
   userName: string;
   frozenOn?: string;
   reason?: string;
   onClose: () => void;
+  onConfirm?: (payload: { note: string }) => Promise<void> | void;
 }) {
   const [note, setNote] = useState(
     "Identity re-confirmed by phone; activity was the user travelling.",
   );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -187,12 +191,29 @@ export default function UnfreezeAccountModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
-              className="flex flex-1 items-center justify-center rounded-lg bg-[#2A446B] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#1E304C]"
+              disabled={pending}
+              onClick={async () => {
+                if (!onConfirm) {
+                  onClose();
+                  return;
+                }
+                setPending(true);
+                setError("");
+                try {
+                  await onConfirm({ note });
+                  onClose();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not unfreeze");
+                } finally {
+                  setPending(false);
+                }
+              }}
+              className="flex flex-1 items-center justify-center rounded-lg bg-[#2A446B] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#1E304C] disabled:opacity-60"
             >
-              Unfreeze account
+              {pending ? "Unfreezing…" : "Unfreeze account"}
             </button>
           </div>
+          {error ? <p className="text-[13px] text-red-600">{error}</p> : null}
         </div>
       </div>
     </div>,

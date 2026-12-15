@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { fetchDashboardOverview, type DashboardOverview } from "@/lib/admin-users-api";
 import { ATTENTION, type AttentionTone } from "./dashboard-data";
 import {
   AttentionCrownIcon,
-  AttentionEyeIcon,
   AttentionMessagesIcon,
   AttentionMoneySendIcon,
   AttentionShieldIcon,
@@ -24,16 +27,45 @@ const ICONS = {
 } as const;
 
 export default function NeedsAttention() {
+  const [items, setItems] = useState(ATTENTION);
+  const [updatedAt, setUpdatedAt] = useState("Loading…");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchDashboardOverview()
+      .then((data: DashboardOverview) => {
+        if (cancelled) return;
+        setItems(
+          data.attention.map((a) => ({
+            id: a.id,
+            label: a.label,
+            detail: a.detail,
+            count: a.count,
+            href: a.href,
+            tone: a.tone,
+            icon: a.icon,
+          }))
+        );
+        setUpdatedAt("Just now");
+      })
+      .catch(() => {
+        if (!cancelled) setUpdatedAt("Using sample data");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <section className="rounded-2xl border border-[#EAECF0] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[16px] font-semibold text-[#101828]">Needs attention</h2>
-        <p className="text-[12px] text-[#98A2B3]">Updated 2 min ago</p>
+        <p className="text-[12px] text-[#98A2B3]">{updatedAt}</p>
       </div>
 
       <ul className="mt-4 divide-y divide-[#F2F4F7]">
-        {ATTENTION.map((item) => {
-          const Icon = ICONS[item.icon];
+        {items.map((item) => {
+          const Icon = ICONS[item.icon] || AttentionShieldIcon;
           return (
             <li key={item.id}>
               <Link
@@ -57,10 +89,6 @@ export default function NeedsAttention() {
                   className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-[12px] font-semibold ${TONE_BADGE[item.tone]}`}
                 >
                   {item.count}
-                </span>
-
-                <span className="text-[#98A2B3]">
-                  <AttentionEyeIcon />
                 </span>
               </Link>
             </li>

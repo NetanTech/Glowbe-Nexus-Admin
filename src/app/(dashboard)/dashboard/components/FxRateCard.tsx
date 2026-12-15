@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { fetchDashboardOverview } from "@/lib/admin-users-api";
 import { AttentionMoneyChangeIcon } from "./attention-icons";
 
-/** Iconsax Linear: tick-circle */
 function TickCircleIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -24,6 +27,20 @@ function TickCircleIcon() {
 }
 
 export default function FxRateCard() {
+  const [rate, setRate] = useState(1452.3);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchDashboardOverview()
+      .then((data) => {
+        if (!cancelled) setRate(data.usdNgnRate);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <section className="rounded-2xl border border-[#EAECF0] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
       <div className="flex items-center gap-2.5 text-[#23406A]">
@@ -34,23 +51,25 @@ export default function FxRateCard() {
       </div>
 
       <p className="mt-4 text-[24px] font-semibold tracking-tight text-[#101828]">
-        1 USD = ₦1,452.30
+        1 USD = ₦{rate.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
       </p>
 
       <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF3] px-2.5 py-1 text-[12px] font-semibold text-[#027A48]">
         <TickCircleIcon />
-        Live feed healthy
+        From USD_NGN_RATE
       </span>
 
-      <p className="mt-3 text-[12px] leading-5 text-[#667085]">
-        exchangerate.host · updated 09:00 WAT · spread 0%
+      <p className="mt-4 text-[13px] leading-5 text-[#667085]">
+        Used for Academy USD ↔ NGN display. Change on the API with{" "}
+        <code className="text-[12px]">USD_NGN_RATE</code>.
       </p>
 
-      <div className="mt-5">
-        <Link href="/settings" className="text-[13px] font-semibold text-[#23406A] hover:underline">
-          Manage FX settings
-        </Link>
-      </div>
+      <Link
+        href="/payments"
+        className="mt-4 inline-flex text-[13px] font-semibold text-[#2A446B] hover:underline"
+      >
+        Payments &amp; FX
+      </Link>
     </section>
   );
 }
