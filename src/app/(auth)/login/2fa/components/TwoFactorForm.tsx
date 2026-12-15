@@ -5,10 +5,20 @@ import {
   ClipboardEvent,
   FormEvent,
   KeyboardEvent,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import {
+  assertAdmin,
+  clearPre2fa,
+  clearSession,
+  notifyUserUpdated,
+  readPre2fa,
+  saveSession,
+  verifyTwoFaLogin,
+} from "@/lib/auth-api";
 
 const OTP_LENGTH = 6;
 
@@ -19,7 +29,19 @@ export default function TwoFactorForm() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [shake, setShake] = useState(false);
+  const [email, setEmail] = useState("");
+  const [pre2faToken, setPre2faToken] = useState("");
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    const saved = readPre2fa();
+    if (!saved?.pre2faToken) {
+      router.replace("/login");
+      return;
+    }
+    setPre2faToken(saved.pre2faToken);
+    setEmail(saved.email || "");
+  }, [router]);
 
   function updateDigit(index: number, value: string) {
     const digit = value.replace(/\D/g, "").slice(-1);
@@ -58,13 +80,34 @@ export default function TwoFactorForm() {
       window.setTimeout(() => setShake(false), 360);
       return;
     }
+    if (!pre2faToken) {
+      router.replace("/login");
+      return;
+    }
 
     setError("");
     setPending(true);
-    // UI-only for now. Wire to admin 2FA API next.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    setPending(false);
-    router.push("/dashboard");
+    try {
+      const result = await verifyTwoFaLogin(pre2faToken, code);
+      if (result.data?.user && !assertAdmin(result.data.user)) {
+        clearSession();
+        clearPre2fa();
+        setError("Staff access only");
+        return;
+      }
+      if (result.data?.accessToken && result.data.refreshToken) {
+        saveSession(result.data.accessToken, result.data.refreshToken);
+        if (result.data.user) notifyUserUpdated(result.data.user);
+      }
+      clearPre2fa();
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not verify that code");
+      setShake(true);
+      window.setTimeout(() => setShake(false), 360);
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -73,7 +116,14 @@ export default function TwoFactorForm() {
         Two-factor verification
       </h1>
       <p className="mt-2 text-[14px] leading-relaxed text-muted">
-        Enter the 6-digit code from your authenticator app. 2FA is required for every admin.
+        Enter the 6-digit code from your authenticator app
+        {email ? (
+          <>
+            {" "}
+            for <span className="font-medium text-foreground">{email}</span>
+          </>
+        ) : null}
+        .
       </p>
 
       <form onSubmit={onSubmit} className="mt-8">
@@ -119,10 +169,7 @@ export default function TwoFactorForm() {
       </form>
 
       <div className="mt-6 flex items-center justify-center gap-5 text-[13px] font-medium">
-        <Link href="/login/backup-code" className="text-[#3B5BDB]">
-          Use a backup code
-        </Link>
-        <Link href="/login" className="text-[#3B5BDB]">
+        <Link href="/login" className="text-[#3B5BDB]" onClick={() => clearPre2fa()}>
           Back to sign in
         </Link>
       </div>

@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AttentionShieldIcon } from "@/app/(dashboard)/dashboard/components/attention-icons";
+import {
+  USER_UPDATED_EVENT,
+  clearSession,
+  fetchCurrentUser,
+  getCachedUser,
+  initialsFromName,
+  type CurrentUser,
+} from "@/lib/auth-api";
 import { panel } from "./ui";
 
 function UserIcon() {
@@ -75,10 +83,28 @@ const MENU_LINK =
 export default function AccountMenu() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [user, setUser] = useState<CurrentUser | null>(getCachedUser());
   const menuRef = useRef<HTMLDivElement>(null);
-  const fullName = "Tolu Bakare";
-  const email = "tolu.bakare@glowbenexus.com";
-  const initials = "TB";
+  const fullName = user?.name || "Staff";
+  const email = user?.email || "";
+  const initials = initialsFromName(fullName);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const next = await fetchCurrentUser();
+      if (!cancelled && next) setUser(next);
+    })();
+    const onUser = (e: Event) => {
+      const detail = (e as CustomEvent<CurrentUser>).detail;
+      if (detail) setUser(detail);
+    };
+    window.addEventListener(USER_UPDATED_EVENT, onUser);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(USER_UPDATED_EVENT, onUser);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -98,6 +124,7 @@ export default function AccountMenu() {
 
   function logout() {
     setOpen(false);
+    clearSession();
     router.push("/login");
   }
 
@@ -144,7 +171,7 @@ export default function AccountMenu() {
               <p className="mt-1 truncate text-[13px] leading-4 text-[#667085]">{email}</p>
               <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF3] px-2.5 py-0.5 text-[11px] font-semibold text-[#027A48]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#12B76A]" aria-hidden />
-                Super Admin
+                Admin
               </span>
             </div>
           </div>

@@ -1,6 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  USER_UPDATED_EVENT,
+  fetchCurrentUser,
+  getCachedUser,
+  type CurrentUser,
+} from "@/lib/auth-api";
 import { DocumentDownloadIcon, ExportSquareIcon } from "./kpi-icons";
 import ExportReportModal from "./ExportReportModal";
 
@@ -11,6 +17,17 @@ type Range = OverviewRange | ReportRange;
 
 const OVERVIEW_RANGES: OverviewRange[] = ["7 days", "30 days", "90 days", "12 months"];
 const REPORT_RANGES: ReportRange[] = ["Month", "Quarter", "Year", "Custom"];
+
+function greetingForHour(hour: number) {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function firstName(name: string) {
+  const part = name.trim().split(/\s+/)[0];
+  return part || "there";
+}
 
 export default function DashboardTop({
   tab,
@@ -25,6 +42,40 @@ export default function DashboardTop({
 }) {
   const isReports = tab === "Reports";
   const [exportOpen, setExportOpen] = useState(false);
+  const [user, setUser] = useState<CurrentUser | null>(getCachedUser());
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const next = await fetchCurrentUser();
+      if (!cancelled && next) setUser(next);
+    })();
+    const onUser = (e: Event) => {
+      const detail = (e as CustomEvent<CurrentUser>).detail;
+      if (detail) setUser(detail);
+    };
+    window.addEventListener(USER_UPDATED_EVENT, onUser);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(USER_UPDATED_EVENT, onUser);
+    };
+  }, []);
+
+  const greeting = useMemo(() => {
+    const now = new Date();
+    const name = firstName(user?.name || "");
+    return `${greetingForHour(now.getHours())}, ${name}`;
+  }, [user?.name]);
+
+  const todayLabel = useMemo(
+    () =>
+      new Date().toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }),
+    []
+  );
 
   return (
     <>
@@ -32,7 +83,7 @@ export default function DashboardTop({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <h1 className="font-dm text-[28px] font-semibold tracking-tight text-[#17253B]">
-              {isReports ? "Dashboard" : "Good morning, Tolu"}
+              {isReports ? "Dashboard" : greeting}
             </h1>
             <p
               className={`mt-1.5 font-dm text-[16px] leading-6 tracking-[-0.02em] text-[#6C6C6C] ${
@@ -41,7 +92,7 @@ export default function DashboardTop({
             >
               {isReports
                 ? "Revenue, money flow, growth of the user base and product sales."
-                : "Here\u2019s what needs your attention today, 01 Dec 2026."}
+                : `Here's what needs your attention today, ${todayLabel}.`}
             </p>
           </div>
 
