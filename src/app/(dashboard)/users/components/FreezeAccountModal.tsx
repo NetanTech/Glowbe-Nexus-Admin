@@ -112,9 +112,11 @@ function CheckIcon() {
 export default function FreezeAccountModal({
   userName,
   onClose,
+  onConfirm,
 }: {
   userName: string;
   onClose: () => void;
+  onConfirm?: (payload: { reason: string; details: string }) => Promise<void> | void;
 }) {
   const [reason, setReason] = useState<(typeof FREEZE_REASONS)[number]>(
     "Suspicious activity under investigation",
@@ -123,6 +125,8 @@ export default function FreezeAccountModal({
     "Multiple failed sign-ins from new devices in Abuja and London within 2 hours. Freezing while we contact the user.",
   );
   const [emailUser, setEmailUser] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -257,12 +261,32 @@ export default function FreezeAccountModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
-              className="flex flex-1 items-center justify-center rounded-lg bg-[#D42620] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#b91f1a]"
+              disabled={pending}
+              onClick={async () => {
+                if (!onConfirm) {
+                  onClose();
+                  return;
+                }
+                setPending(true);
+                setError("");
+                try {
+                  await onConfirm({
+                    reason: `${reason}${details.trim() ? ` — ${details.trim()}` : ""}`,
+                    details,
+                  });
+                  onClose();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not freeze account");
+                } finally {
+                  setPending(false);
+                }
+              }}
+              className="flex flex-1 items-center justify-center rounded-lg bg-[#D42620] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#b91f1a] disabled:opacity-60"
             >
-              Freeze account
+              {pending ? "Freezing…" : "Freeze account"}
             </button>
           </div>
+          {error ? <p className="text-[13px] text-red-600">{error}</p> : null}
         </div>
       </div>
     </div>,

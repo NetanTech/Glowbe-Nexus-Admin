@@ -14,6 +14,11 @@ import {
   ReceiptIcon,
   UserIcon,
 } from "@/app/(dashboard)/dashboard/components/kpi-icons";
+import {
+  adjustUserWallet,
+  fetchAdminUser,
+  updateUserStatus,
+} from "@/lib/admin-users-api";
 import CountryFlag from "./CountryFlag";
 import FreezeAccountModal from "./FreezeAccountModal";
 import ManualCreditDebitModal from "./ManualCreditDebitModal";
@@ -830,9 +835,11 @@ function WalletBalanceCards({ user }: { user: AdminUser }) {
 export default function UserDetailModal({
   user,
   onClose,
+  onUserUpdated,
 }: {
   user: AdminUser;
   onClose: () => void;
+  onUserUpdated?: (user: AdminUser) => void;
 }) {
   const [tab, setTab] = useState<DetailTab>("Overview");
   const [mounted, setMounted] = useState(false);
@@ -1877,6 +1884,11 @@ export default function UserDetailModal({
         <FreezeAccountModal
           userName={user.name}
           onClose={() => setFreezeOpen(false)}
+          onConfirm={async ({ reason }) => {
+            await updateUserStatus(user.id, "suspended", reason);
+            const next = await fetchAdminUser(user.id);
+            if (next) onUserUpdated?.(next);
+          }}
         />
       ) : null}
       {unfreezeOpen ? (
@@ -1885,12 +1897,22 @@ export default function UserDetailModal({
           frozenOn={user.freezeInfo?.frozenOn}
           reason={user.freezeInfo?.reason}
           onClose={() => setUnfreezeOpen(false)}
+          onConfirm={async ({ note }) => {
+            await updateUserStatus(user.id, "active", note);
+            const next = await fetchAdminUser(user.id);
+            if (next) onUserUpdated?.(next);
+          }}
         />
       ) : null}
       {creditDebitOpen ? (
         <ManualCreditDebitModal
           user={user}
           onClose={() => setCreditDebitOpen(false)}
+          onConfirm={async (payload) => {
+            await adjustUserWallet(user.id, payload);
+            const next = await fetchAdminUser(user.id);
+            if (next) onUserUpdated?.(next);
+          }}
         />
       ) : null}
       {deletionOpen ? (
