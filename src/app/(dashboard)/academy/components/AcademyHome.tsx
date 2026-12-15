@@ -1,29 +1,53 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ExportSquareIcon } from "@/app/(dashboard)/dashboard/components/kpi-icons";
+import { downloadBuyersCsv } from "@/lib/admin-academy-api";
+import AccessQueuePanel from "./AccessQueuePanel";
 import CataloguePanel from "./CataloguePanel";
+import LiveCataloguePanel from "./LiveCataloguePanel";
 import PrivateApplicationsPanel from "./PrivateApplicationsPanel";
 import PurchasesPanel from "./PurchasesPanel";
 
-type PageTab = "catalogue" | "purchases" | "private";
+type PageTab = "catalogue" | "access" | "purchases" | "private";
 type CatalogueKind = "courses" | "mentorship";
 
 const TABS = [
   { key: "catalogue" as const, label: "Catalogue" },
+  { key: "access" as const, label: "Access queues" },
   { key: "purchases" as const, label: "Purchases" },
   { key: "private" as const, label: "Private applications" },
 ];
 
 const SUBTITLES: Record<PageTab, string> = {
-  catalogue: "Courses and mentorship tiers, their prices and the access links buyers receive.",
-  purchases: "Course and mentorship orders, payment status and access-link delivery.",
+  catalogue: "Edit course prices, renewal prices, playlist links and private video IDs.",
+  access: "Grant YouTube access after payment, and remove access after expiry.",
+  purchases: "Legacy mock list. Use Access queues for live ops.",
   private: "Applicants pay a $50 consultation fee, book on Calendly, then you convert or decline.",
 };
 
 export default function AcademyHome() {
-  const [tab, setTab] = useState<PageTab>("catalogue");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<PageTab>("access");
   const [catalogueKind, setCatalogueKind] = useState<CatalogueKind>("courses");
+  const [exportError, setExportError] = useState("");
+
+  useEffect(() => {
+    const t = searchParams.get("tab");
+    if (t === "catalogue" || t === "access" || t === "purchases" || t === "private") {
+      setTab(t);
+    }
+  }, [searchParams]);
+
+  async function onExport() {
+    setExportError("");
+    try {
+      await downloadBuyersCsv();
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Export failed");
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -35,19 +59,13 @@ export default function AcademyHome() {
           <p className="mt-1 max-w-[640px] font-dm text-[16px] leading-6 tracking-[-0.32px] text-[#6C6C6C]">
             {SUBTITLES[tab]}
           </p>
+          {exportError ? <p className="mt-2 text-[13px] text-red-600">{exportError}</p> : null}
         </div>
 
-        {tab === "catalogue" ? (
+        {tab === "access" || tab === "purchases" ? (
           <button
             type="button"
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1E304C] px-3.5 text-[14px] font-medium tracking-[-0.28px] text-white hover:bg-[#162338]"
-          >
-            <span className="text-[18px] leading-none">+</span>
-            {catalogueKind === "courses" ? "Add course" : "Add tier"}
-          </button>
-        ) : tab === "purchases" ? (
-          <button
-            type="button"
+            onClick={onExport}
             className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#E7E7E7] bg-white px-3 py-2 text-[14px] font-medium tracking-[-0.28px] text-black hover:bg-[#F9F9F9]"
           >
             <ExportSquareIcon />
@@ -57,7 +75,7 @@ export default function AcademyHome() {
       </div>
 
       <div className="border-b border-[#E7E7E7]">
-        <div className="flex items-center gap-7">
+        <div className="flex flex-wrap items-center gap-7">
           {TABS.map((item) => (
             <button
               key={item.key}
@@ -83,8 +101,8 @@ export default function AcademyHome() {
           <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full bg-[#F9F9F9] p-1">
             {(
               [
-                { key: "courses" as const, label: "Courses", count: "3" },
-                { key: "mentorship" as const, label: "Mentorship tiers", count: "3" },
+                { key: "courses" as const, label: "Courses" },
+                { key: "mentorship" as const, label: "Mentorship tiers" },
               ] as const
             ).map((item) => {
               const active = catalogueKind === item.key;
@@ -100,21 +118,19 @@ export default function AcademyHome() {
                   }`}
                 >
                   {item.label}
-                  <span
-                    className={`rounded-full px-1.5 py-px text-[12px] font-medium tracking-[-0.24px] ${
-                      active ? "bg-[#EAECF0] text-[#2A446B]" : "bg-[#F9F9F9] text-[#6C6C6C]"
-                    }`}
-                  >
-                    {item.count}
-                  </span>
                 </button>
               );
             })}
           </div>
-          <CataloguePanel catalogueKind={catalogueKind} />
+          {catalogueKind === "courses" ? (
+            <LiveCataloguePanel />
+          ) : (
+            <CataloguePanel catalogueKind="mentorship" />
+          )}
         </div>
       ) : null}
 
+      {tab === "access" ? <AccessQueuePanel /> : null}
       {tab === "purchases" ? <PurchasesPanel /> : null}
       {tab === "private" ? <PrivateApplicationsPanel /> : null}
     </div>

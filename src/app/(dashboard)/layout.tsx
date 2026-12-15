@@ -1,11 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import AdminSidebar from "@/components/dashboard/AdminSidebar";
 import AdminHeader from "@/components/dashboard/AdminHeader";
+import {
+  assertAdmin,
+  clearSession,
+  fetchCurrentUser,
+  readAccessToken,
+} from "@/lib/auth-api";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!readAccessToken()) {
+        router.replace("/login");
+        return;
+      }
+      const user = await fetchCurrentUser();
+      if (cancelled) return;
+      if (!assertAdmin(user)) {
+        clearSession();
+        router.replace("/login?error=" + encodeURIComponent("Staff access only"));
+        return;
+      }
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-brand text-sm text-white/80">
+        Checking staff session...
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-brand pt-3">
