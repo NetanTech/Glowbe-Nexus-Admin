@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { AuthApiError, verifyTwoFaCode } from "@/lib/auth-api";
 import type { AdminUser } from "./users-data";
 
 type AdjustmentType = "credit" | "debit";
@@ -138,6 +139,8 @@ export default function ManualCreditDebitModal({
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [step, setStep] = useState<"form" | "otp">("form");
+  const [otp, setOtp] = useState("");
 
   useEffect(() => {
     setMounted(true);
@@ -302,53 +305,100 @@ export default function ManualCreditDebitModal({
             </div>
           </div>
 
-          <div className="flex items-start gap-2 rounded-lg bg-[#EAECF0] px-3 py-2.5">
-            <span className="mt-0.5 shrink-0">
-              <InfoCircleIcon />
-            </span>
-            <p className="text-[11px] leading-[18px] tracking-[-0.22px] text-[#1E304C]">
-              Requires your 2FA code on the next step. The user is notified, and the entry appears in
-              their transactions as &ldquo;Adjustment&rdquo;.
-            </p>
-          </div>
+          {step === "form" ? (
+            <>
+              <div className="flex items-start gap-2 rounded-lg bg-[#EAECF0] px-3 py-2.5">
+                <span className="mt-0.5 shrink-0">
+                  <InfoCircleIcon />
+                </span>
+                <p className="text-[11px] leading-[18px] tracking-[-0.22px] text-[#1E304C]">
+                  Requires your Google Authenticator code on the next step. The user is notified, and
+                  the entry appears in their transactions as &ldquo;Adjustment&rdquo;.
+                </p>
+              </div>
 
-          <div className="flex gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex flex-1 items-center justify-center rounded-lg border border-[#E7E7E7] bg-white px-4 py-2 text-[14px] font-normal leading-5 tracking-[-0.28px] text-black hover:bg-[#F9F9F9]"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={pending || amount <= 0}
-              onClick={async () => {
-                if (!onConfirm) {
-                  onClose();
-                  return;
-                }
-                setPending(true);
-                setError("");
-                try {
-                  await onConfirm({
-                    currency: wallet,
-                    direction: type,
-                    amount,
-                    reason: reason.trim() || "Admin wallet adjustment",
-                  });
-                  onClose();
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Could not adjust wallet");
-                } finally {
-                  setPending(false);
-                }
-              }}
-              className="flex flex-1 items-center justify-center rounded-lg bg-[#2A446B] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#1E304C] disabled:opacity-60"
-            >
-              {pending ? "Saving…" : "Apply adjustment"}
-            </button>
-          </div>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex flex-1 items-center justify-center rounded-lg border border-[#E7E7E7] bg-white px-4 py-2 text-[14px] font-normal leading-5 tracking-[-0.28px] text-black hover:bg-[#F9F9F9]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={amount <= 0}
+                  onClick={() => {
+                    setError("");
+                    setStep("otp");
+                  }}
+                  className="flex flex-1 items-center justify-center rounded-lg bg-[#2A446B] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#1E304C] disabled:opacity-60"
+                >
+                  Continue
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <label className="flex w-full flex-col gap-1.5">
+                <span className="text-[13px] text-[#242424]">Authenticator code</span>
+                <input
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/[^\dA-Za-z-]/g, "").slice(0, 12))}
+                  placeholder="6-digit code or backup code"
+                  className="w-full rounded-lg border border-[#E7E7E7] px-3 py-2.5 font-mono text-[14px] outline-none focus:border-[#2A446B]"
+                />
+              </label>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("form");
+                    setOtp("");
+                    setError("");
+                  }}
+                  className="flex flex-1 items-center justify-center rounded-lg border border-[#E7E7E7] bg-white px-4 py-2 text-[14px] text-black"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  disabled={pending || !otp.trim()}
+                  onClick={async () => {
+                    if (!onConfirm) {
+                      onClose();
+                      return;
+                    }
+                    setPending(true);
+                    setError("");
+                    try {
+                      await verifyTwoFaCode(otp.trim());
+                      await onConfirm({
+                        currency: wallet,
+                        direction: type,
+                        amount,
+                        reason: reason.trim() || "Admin wallet adjustment",
+                      });
+                      onClose();
+                    } catch (err) {
+                      setError(
+                        err instanceof AuthApiError || err instanceof Error
+                          ? err.message
+                          : "Could not adjust wallet",
+                      );
+                    } finally {
+                      setPending(false);
+                    }
+                  }}
+                  className="flex flex-1 items-center justify-center rounded-lg bg-[#2A446B] px-4 py-2 text-[14px] font-medium text-white disabled:opacity-60"
+                >
+                  {pending ? "Verifying…" : "Confirm adjustment"}
+                </button>
+              </div>
+            </>
+          )}
           {error ? <p className="text-[13px] text-red-600">{error}</p> : null}
         </div>
       </div>

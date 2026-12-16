@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { AuthApiError, verifyTwoFaCode } from "@/lib/auth-api";
 import type { Withdrawal } from "./payments-data";
 
 function MoneySendIcon() {
@@ -82,11 +83,14 @@ export default function WithdrawalMarkPaidModal({
 }: {
   item: Withdrawal;
   onClose: () => void;
-  onConfirm: (reference: string, paidOn: string) => void;
+  onConfirm: (reference: string, paidOn: string) => void | Promise<void>;
 }) {
   const [mounted, setMounted] = useState(false);
   const [reference, setReference] = useState("PP-7TX29018KQ");
   const [paidOn, setPaidOn] = useState<(typeof PAID_ON_OPTIONS)[number]>("01 Dec 2026");
+  const [otp, setOtp] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     setMounted(true);
@@ -102,7 +106,21 @@ export default function WithdrawalMarkPaidModal({
 
   if (!mounted) return null;
 
-  const canSubmit = reference.trim().length > 0;
+  const canSubmit = reference.trim().length > 0 && otp.trim().length >= 6 && !pending;
+
+  async function submit() {
+    if (!canSubmit) return;
+    setPending(true);
+    setError("");
+    try {
+      await verifyTwoFaCode(otp.trim());
+      await onConfirm(reference.trim(), paidOn);
+    } catch (err) {
+      setError(err instanceof AuthApiError ? err.message : "That code is incorrect. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
 
   return createPortal(
     <div
@@ -202,17 +220,35 @@ export default function WithdrawalMarkPaidModal({
             </span>
           </label>
 
+          <label className="flex w-full flex-col gap-2">
+            <span className="font-dm text-[14px] tracking-[-0.28px] text-[#242424]">
+              Authenticator code
+            </span>
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/[^\dA-Za-z-]/g, "").slice(0, 12))}
+              placeholder="6-digit code or backup code"
+              className="min-h-11 w-full rounded-[10px] border border-[#E7E7E7] bg-white px-3.5 py-2.5 font-mono text-[14px] outline-none focus:border-[#2A446B]"
+            />
+          </label>
+
           <div className="flex items-start gap-2.5 rounded-[10px] bg-[#F5F7FA] px-3.5 py-3">
             <InfoIcon />
             <p className="min-w-0 flex-1 font-dm text-[12px] leading-5 tracking-[-0.24px] text-[#505050]">
-              The user is notified that their withdrawal has been paid. This can&apos;t be undone.
+              Confirm with Google Authenticator. The user is notified that their withdrawal has been
+              paid. This can&apos;t be undone.
             </p>
           </div>
+
+          {error ? <p className="font-dm text-[13px] text-[#D92D20]">{error}</p> : null}
 
           <div className="flex gap-3">
             <button
               type="button"
               onClick={onClose}
+              disabled={pending}
               className="flex h-12 flex-1 items-center justify-center rounded-lg border border-[#E7E7E7] bg-white font-dm text-[16px] font-medium tracking-[-0.32px] text-black hover:bg-[#F9F9F9]"
             >
               Cancel
@@ -220,10 +256,10 @@ export default function WithdrawalMarkPaidModal({
             <button
               type="button"
               disabled={!canSubmit}
-              onClick={() => onConfirm(reference.trim(), paidOn)}
+              onClick={() => void submit()}
               className="flex h-12 flex-1 items-center justify-center rounded-lg bg-[#2A446B] font-dm text-[16px] font-medium tracking-[-0.32px] text-white hover:bg-[#243c5e] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Mark as paid
+              {pending ? "Verifying…" : "Mark as paid"}
             </button>
           </div>
         </div>

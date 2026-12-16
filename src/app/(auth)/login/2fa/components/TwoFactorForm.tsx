@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   assertAdmin,
   clearPre2fa,
@@ -24,6 +24,8 @@ const OTP_LENGTH = 6;
 
 export default function TwoFactorForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next") || "/dashboard";
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [focused, setFocused] = useState(0);
   const [error, setError] = useState("");
@@ -100,7 +102,7 @@ export default function TwoFactorForm() {
         if (result.data.user) notifyUserUpdated(result.data.user);
       }
       clearPre2fa();
-      router.push("/dashboard");
+      router.push(nextPath.startsWith("/") ? nextPath : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not verify that code");
       setShake(true);

@@ -25,6 +25,9 @@ function LoginFormInner() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
+  const nextPath = searchParams.get("next") || "/dashboard";
+  const infoMessage = searchParams.get("message") || "";
+
   useEffect(() => {
     const googleError = searchParams.get("error");
     if (googleError) setError(googleError);
@@ -34,13 +37,13 @@ function LoginFormInner() {
       const email = searchParams.get("email") || "";
       if (token) {
         savePre2fa(token, email);
-        router.replace("/login/2fa");
+        router.replace(`/login/2fa?next=${encodeURIComponent(nextPath)}`);
       }
     }
-  }, [searchParams, router]);
+  }, [searchParams, router, nextPath]);
 
   function startGoogle() {
-    window.location.href = googleAuthStartUrl("/dashboard");
+    window.location.href = googleAuthStartUrl(nextPath.startsWith("/") ? nextPath : "/dashboard");
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -63,7 +66,7 @@ function LoginFormInner() {
 
       if (result.data?.requires2fa && result.data.pre2faToken) {
         savePre2fa(result.data.pre2faToken, result.data.email || email);
-        router.push("/login/2fa");
+        router.push(`/login/2fa?next=${encodeURIComponent(nextPath)}`);
         return;
       }
 
@@ -78,7 +81,7 @@ function LoginFormInner() {
         if (result.data.user) notifyUserUpdated(result.data.user);
       }
       clearPre2fa();
-      router.push("/dashboard");
+      router.push(nextPath.startsWith("/") ? nextPath : "/dashboard");
     } catch (err) {
       const msg =
         err instanceof AuthApiError
@@ -98,6 +101,9 @@ function LoginFormInner() {
         Welcome back
       </h1>
       <p className="mt-2 text-[14px] text-muted">Sign in with your Glowbe Nexus staff account</p>
+      {infoMessage ? (
+        <p className="mt-3 rounded-xl bg-[#EFF8FF] px-3 py-2 text-[13px] text-[#175CD3]">{infoMessage}</p>
+      ) : null}
 
       <button
         type="button"

@@ -184,7 +184,7 @@ export default function AccountMenu() {
               My account
             </Link>
             <Link
-              href="/settings"
+              href="/settings#two-factor"
               role="menuitem"
               onClick={() => setOpen(false)}
               className={MENU_LINK}

@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import AdminSidebar from "@/components/dashboard/AdminSidebar";
 import AdminHeader from "@/components/dashboard/AdminHeader";
 import {
   assertAdmin,
   clearSession,
   fetchCurrentUser,
+  fetchTwoFaStatus,
   readAccessToken,
 } from "@/lib/auth-api";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -30,12 +32,34 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         router.replace("/login?error=" + encodeURIComponent("Staff access only"));
         return;
       }
+
+      // Admins must enroll Google Authenticator before using the console.
+      const onSetupPage = pathname === "/setup-2fa";
+      try {
+        const status = await fetchTwoFaStatus();
+        if (cancelled) return;
+        if (!status.enabled && !onSetupPage) {
+          router.replace("/setup-2fa");
+          return;
+        }
+        if (status.enabled && onSetupPage) {
+          router.replace("/dashboard");
+          return;
+        }
+      } catch {
+        if (cancelled) return;
+        if (!onSetupPage) {
+          router.replace("/setup-2fa");
+          return;
+        }
+      }
+
       setReady(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, pathname]);
 
   if (!ready) {
     return (
