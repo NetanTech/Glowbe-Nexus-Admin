@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { AttentionEyeIcon } from "@/app/(dashboard)/dashboard/components/attention-icons";
 import { ExportSquareIcon } from "@/app/(dashboard)/dashboard/components/kpi-icons";
+import AdminPagination from "@/components/dashboard/AdminPagination";
 import CountryFlag from "./CountryFlag";
 import KycVerification from "./KycVerification";
 import UserDetailModal from "./UserDetailModal";
@@ -373,45 +374,16 @@ export default function UsersHome() {
               </table>
             </div>
 
-            <div className="flex flex-col gap-3 border-t border-[#EAECF0] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[13px] text-[#667085]">
-                {(() => {
-                  const current =
-                    USER_SEGMENTS.find((item) => item.key === segment) ?? USER_SEGMENTS[0];
-                  const end = filtered.length;
-                  if (end === 0) return `Showing 0 of ${current.count} ${current.noun}`;
-                  if (end === 1) return `Showing 1 of ${current.count} ${current.noun}`;
-                  return `Showing 1–${end} of ${current.count} ${current.noun}`;
-                })()}
-              </p>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center rounded-lg border border-[#D0D5DD] px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
-                >
-                  Previous
-                </button>
-                {["1", "2", "3", "...", "1,248"].map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    className={`inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-[13px] font-medium ${
-                      page === "1"
-                        ? "bg-[#17253B] text-white"
-                        : "text-[#344054] hover:bg-[#F9FAFB]"
-                    }`}
-                  >
-                    {page}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center rounded-lg border border-[#D0D5DD] px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <AdminPagination
+              summary={(() => {
+                const current =
+                  USER_SEGMENTS.find((item) => item.key === segment) ?? USER_SEGMENTS[0];
+                const end = filtered.length;
+                if (end === 0) return `Showing 0 of ${current.count} ${current.noun}`;
+                if (end === 1) return `Showing 1 of ${current.count} ${current.noun}`;
+                return `Showing 1–${end} of ${current.count} ${current.noun}`;
+              })()}
+            />
           </div>
 
           {selectedUser ? (

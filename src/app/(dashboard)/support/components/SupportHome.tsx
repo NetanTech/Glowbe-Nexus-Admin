@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import AnnouncementsPanel from "./AnnouncementsPanel";
 import TicketsPanel from "./TicketsPanel";
 
@@ -13,11 +14,33 @@ const TABS = [
 
 const SUBTITLES: Record<PageTab, string> = {
   tickets: "Reply to users, set priority and assign tickets.",
-  announcements: "Broadcast product and ops updates to selected audiences.",
+  announcements:
+    "Broadcast updates to all users or a segment by in-app, email, SMS or push.",
 };
 
 export default function SupportHome() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [tab, setTab] = useState<PageTab>("tickets");
+
+  useEffect(() => {
+    const next = searchParams.get("tab");
+    if (next === "announcements" || next === "tickets") {
+      setTab(next);
+    }
+  }, [searchParams]);
+
+  const selectTab = (next: PageTab) => {
+    setTab(next);
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "tickets") {
+      params.delete("tab");
+    } else {
+      params.set("tab", next);
+    }
+    const query = params.toString();
+    router.replace(query ? `/support?${query}` : "/support");
+  };
 
   return (
     <div className="space-y-5">
@@ -34,6 +57,7 @@ export default function SupportHome() {
         {tab === "announcements" ? (
           <button
             type="button"
+            onClick={() => router.push("/support/announcements/new")}
             className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1E304C] px-3.5 text-[14px] font-medium tracking-[-0.28px] text-white hover:bg-[#162338]"
           >
             <span className="text-[18px] leading-none">+</span>
@@ -48,7 +72,7 @@ export default function SupportHome() {
             <button
               key={item.key}
               type="button"
-              onClick={() => setTab(item.key)}
+              onClick={() => selectTab(item.key)}
               className={`relative px-0.5 pb-3 text-[16px] tracking-[-0.32px] transition ${
                 item.key === tab
                   ? "font-semibold text-[#2A446B]"

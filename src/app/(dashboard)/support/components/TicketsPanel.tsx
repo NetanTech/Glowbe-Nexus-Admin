@@ -1,12 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AttentionEyeIcon } from "@/app/(dashboard)/dashboard/components/attention-icons";
+import AdminPagination from "@/components/dashboard/AdminPagination";
 import {
   PRIORITY_FLAG,
   PRIORITY_STYLES,
   SUPPORT_TICKETS,
   TICKET_STATUS_TABS,
+  ticketPath,
   type TicketStatus,
 } from "./support-data";
 
@@ -80,11 +83,17 @@ function FilterSelect({
 }
 
 export default function TicketsPanel() {
+  const router = useRouter();
   const [statusTab, setStatusTab] = useState<TicketStatus>("Open");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Category: All");
   const [priority, setPriority] = useState("Priority: All");
   const [assignee, setAssignee] = useState("Assignee: All");
+
+  const openTicket = (id: string) => {
+    const ticket = SUPPORT_TICKETS.find((row) => row.id === id);
+    if (ticket) router.push(ticketPath(ticket));
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -189,7 +198,7 @@ export default function TicketsPanel() {
 
       <div className="overflow-hidden rounded-xl border border-[#E7E7E7] bg-white">
         <div className="overflow-x-auto">
-          <table className="min-w-[1100px] w-full border-collapse text-left">
+          <table className="min-w-[1000px] w-full border-collapse text-left">
             <thead>
               <tr className="bg-[#F9F9F9] text-[14px] font-medium tracking-[-0.28px] text-[#6C6C6C]">
                 <th className="px-5 py-3 font-medium">Ticket</th>
@@ -198,16 +207,14 @@ export default function TicketsPanel() {
                 <th className="px-5 py-3 font-medium">Priority</th>
                 <th className="px-5 py-3 font-medium">Assignee</th>
                 <th className="px-5 py-3 font-medium">Last update</th>
-                <th className="px-5 py-3 font-medium">
-                  <span className="sr-only">View</span>
-                </th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((item) => (
                 <tr
                   key={item.id}
-                  className="border-t border-[#E7E7E7] bg-white hover:bg-[#F9FAFB]"
+                  onDoubleClick={() => openTicket(item.id)}
+                  className="cursor-pointer border-t border-[#E7E7E7] bg-white hover:bg-[#F9FAFB]"
                 >
                   <td className="px-5 py-3.5">
                     <p className="font-dm text-[14px] font-medium tracking-[-0.28px] text-black">
@@ -246,24 +253,30 @@ export default function TicketsPanel() {
                   <td className="px-5 py-3.5 font-dm text-[14px] tracking-[-0.28px] text-[#242424]">
                     {item.assignee}
                   </td>
-                  <td className="px-5 py-3.5 whitespace-nowrap font-dm text-[14px] tracking-[-0.28px] text-[#242424]">
-                    {item.lastUpdate}
-                  </td>
                   <td className="px-5 py-3.5">
-                    <button
-                      type="button"
-                      aria-label={`View ${item.ticketId}`}
-                      className="inline-flex items-center justify-center text-[#667085] hover:opacity-70"
-                    >
-                      <AttentionEyeIcon />
-                    </button>
+                    <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                      <span className="font-dm text-[14px] tracking-[-0.28px] text-[#242424]">
+                        {item.lastUpdate}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`View ${item.ticketId}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openTicket(item.id);
+                        }}
+                        className="inline-flex items-center justify-center text-[#667085] hover:opacity-70"
+                      >
+                        <AttentionEyeIcon />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
               {filtered.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-5 py-10 text-center font-dm text-[14px] text-[#6C6C6C]"
                   >
                     No tickets match these filters.
@@ -274,33 +287,13 @@ export default function TicketsPanel() {
           </table>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-[#E7E7E7] px-6 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="font-dm text-[13px] text-[#6C6C6C]">
-            {filtered.length === 0
+        <AdminPagination
+          summary={
+            filtered.length === 0
               ? `Showing 0 of ${tabMeta.count} ${tabMeta.noun}`
-              : `Showing 1–${filtered.length} of ${tabMeta.count} ${tabMeta.noun}`}
-          </p>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="inline-flex h-9 items-center rounded-lg border border-[#D0D5DD] px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-9 min-w-9 items-center justify-center rounded-lg bg-[#17253B] px-2.5 text-[13px] font-medium text-white"
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-9 items-center rounded-lg border border-[#D0D5DD] px-3 text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
-            >
-              Next
-            </button>
-          </div>
-        </div>
+              : `Showing 1–${filtered.length} of ${tabMeta.count} ${tabMeta.noun}`
+          }
+        />
       </div>
     </div>
   );
