@@ -117,9 +117,16 @@ function InfoCircleIcon() {
 export default function ManualCreditDebitModal({
   user,
   onClose,
+  onConfirm,
 }: {
   user: AdminUser;
   onClose: () => void;
+  onConfirm?: (payload: {
+    currency: "USD" | "NGN";
+    direction: "credit" | "debit";
+    amount: number;
+    reason: string;
+  }) => Promise<void> | void;
 }) {
   const showNgn = user.countryCode === "NG" || user.segment === "both" || user.walletNgn !== "₦0.00";
   const [mounted, setMounted] = useState(false);
@@ -129,6 +136,8 @@ export default function ManualCreditDebitModal({
   const [reason, setReason] = useState(
     "Deposit credited short by gateway (DEP-7H2M90XA)",
   );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     setMounted(true);
@@ -313,12 +322,34 @@ export default function ManualCreditDebitModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
-              className="flex flex-1 items-center justify-center rounded-lg bg-[#2A446B] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#1E304C]"
+              disabled={pending || amount <= 0}
+              onClick={async () => {
+                if (!onConfirm) {
+                  onClose();
+                  return;
+                }
+                setPending(true);
+                setError("");
+                try {
+                  await onConfirm({
+                    currency: wallet,
+                    direction: type,
+                    amount,
+                    reason: reason.trim() || "Admin wallet adjustment",
+                  });
+                  onClose();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not adjust wallet");
+                } finally {
+                  setPending(false);
+                }
+              }}
+              className="flex flex-1 items-center justify-center rounded-lg bg-[#2A446B] px-4 py-2 text-[14px] font-medium leading-5 tracking-[-0.28px] text-white hover:bg-[#1E304C] disabled:opacity-60"
             >
-              Continue
+              {pending ? "Saving…" : "Apply adjustment"}
             </button>
           </div>
+          {error ? <p className="text-[13px] text-red-600">{error}</p> : null}
         </div>
       </div>
     </div>,

@@ -1,11 +1,67 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { fetchDashboardOverview } from "@/lib/admin-users-api";
 import { KPIS } from "./dashboard-data";
 import { KPI_ICONS } from "./kpi-icons";
 
+function money(n: number) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(n);
+}
+
 export default function KpiGrid() {
+  const [items, setItems] = useState(KPIS);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchDashboardOverview()
+      .then((data) => {
+        if (cancelled) return;
+        setItems([
+          {
+            label: "Users",
+            value: String(data.kpis.users),
+            trend: `${data.kpis.activeUsers} active`,
+            trendNote: `· ${data.kpis.frozenUsers} frozen`,
+            icon: "people-group",
+          },
+          {
+            label: "Active investments",
+            value: String(data.kpis.activeInvestments),
+            trend: money(data.kpis.investmentPrincipalUsd),
+            trendNote: "USD principal",
+            icon: "strongbox",
+          },
+          {
+            label: "Course purchases",
+            value: String(data.kpis.coursePurchases),
+            trend: "Academy",
+            trendNote: "all-time",
+            icon: "receipt",
+          },
+          {
+            label: "FX rate",
+            value: `₦${data.usdNgnRate.toLocaleString()}`,
+            trend: "1 USD",
+            trendNote: "from env",
+            icon: "money-receive",
+          },
+        ]);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {KPIS.map((kpi) => {
-        const Icon = KPI_ICONS[kpi.icon];
+      {items.map((kpi) => {
+        const Icon = KPI_ICONS[kpi.icon] || KPI_ICONS[KPIS[0].icon];
         return (
           <article
             key={kpi.label}
