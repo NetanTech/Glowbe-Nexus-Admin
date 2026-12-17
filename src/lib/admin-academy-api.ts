@@ -47,11 +47,24 @@ export async function fetchAdminCourses() {
   return payload.data?.courses ?? [];
 }
 
+export type AcademySettings = {
+  smmEmail: string;
+  smmEmailFrom: "admin" | "env" | "unset";
+};
+
+export type AdminPreview = {
+  id: string;
+  title: string;
+  youtubeVideoId: string;
+  sortOrder: number;
+  active: boolean;
+};
+
 export async function updateAdminCourse(
   courseId: string,
   body: {
     price?: number;
-    renewalPrice?: number;
+    renewalPrice?: number | null;
     youtubePlaylistUrl?: string;
     videoIds?: string[];
   }
@@ -87,6 +100,46 @@ export async function markAccessRemoved(purchaseId: string) {
     { method: "POST", body: {} }
   );
   return payload.data?.item;
+}
+
+export async function fetchAcademySettings() {
+  const payload = await apiFetch<AcademySettings>("/api/admin/academy/settings");
+  return (
+    payload.data ?? {
+      smmEmail: "",
+      smmEmailFrom: "unset" as const,
+    }
+  );
+}
+
+export async function saveAcademySettings(smmEmail: string) {
+  const payload = await apiFetch<AcademySettings>("/api/admin/academy/settings", {
+    method: "PATCH",
+    body: { smmEmail },
+  });
+  if (!payload.data) throw new Error(payload.message || "Could not save settings");
+  return payload.data;
+}
+
+export async function fetchAdminPreviews() {
+  const payload = await apiFetch<{ previews: AdminPreview[] }>("/api/admin/academy/previews");
+  return payload.data?.previews ?? [];
+}
+
+export async function saveAdminPreviews(
+  previews: {
+    id?: string;
+    title: string;
+    youtubeVideoId: string;
+    sortOrder: number;
+    active: boolean;
+  }[]
+) {
+  const payload = await apiFetch<{ previews: AdminPreview[] }>("/api/admin/academy/previews", {
+    method: "PUT",
+    body: { previews },
+  });
+  return payload.data?.previews ?? [];
 }
 
 export async function downloadBuyersCsv(courseId?: string) {

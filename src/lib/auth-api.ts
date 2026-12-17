@@ -171,6 +171,88 @@ export async function verifyTwoFaLogin(pre2faToken: string, code: string) {
   return parse<{ accessToken: string; refreshToken: string; user?: CurrentUser }>(response);
 }
 
+export type TwoFaStatus = {
+  enabled: boolean;
+  enabledAt: string | null;
+  backupCodesRemaining: number;
+};
+
+export type TwoFaSetup = {
+  otpauthUrl: string;
+  qrDataUrl: string;
+  manualKey: string;
+};
+
+export type AuthSession = {
+  id: string;
+  device: string;
+  ip: string;
+  seen: string;
+  current: boolean;
+  phone: boolean;
+};
+
+export async function fetchSessions() {
+  const payload = await apiFetch<{ sessions: AuthSession[] }>("/api/auth/sessions");
+  return payload.data?.sessions ?? [];
+}
+
+export async function revokeSession(sessionId: string) {
+  return apiFetch<undefined>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+}
+
+export async function revokeOtherSessions() {
+  return apiFetch<undefined>("/api/auth/sessions/revoke-others", { method: "POST", body: {} });
+}
+
+export async function fetchTwoFaStatus() {
+  const payload = await apiFetch<TwoFaStatus>("/api/auth/2fa/status");
+  return payload.data ?? { enabled: false, enabledAt: null, backupCodesRemaining: 0 };
+}
+
+/** Dedupes Strict Mode double-mounts so both callers share one /setup response. */
+let inflightTwoFaSetup: Promise<TwoFaSetup> | null = null;
+
+export async function startTwoFaSetup() {
+  if (inflightTwoFaSetup) return inflightTwoFaSetup;
+  inflightTwoFaSetup = (async () => {
+    const payload = await apiFetch<TwoFaSetup>("/api/auth/2fa/setup", { method: "POST", body: {} });
+    if (!payload.data?.qrDataUrl || !payload.data.manualKey) {
+      throw new AuthApiError(500, { success: false, message: "Could not start 2FA setup" });
+    }
+    return payload.data;
+  })().finally(() => {
+    inflightTwoFaSetup = null;
+  });
+  return inflightTwoFaSetup;
+}
+
+export async function confirmTwoFaSetup(code: string) {
+  return apiFetch<{ enabled: boolean; backupCodes: string[]; backupCodesRemaining: number }>(
+    "/api/auth/2fa/confirm",
+    { method: "POST", body: { code } },
+  );
+}
+
+export async function disableTwoFa(code: string) {
+  return apiFetch<undefined>("/api/auth/2fa/disable", { method: "POST", body: { code } });
+}
+
+/** Confirm a sensitive action with authenticator or backup code (signed-in session). */
+export async function verifyTwoFaCode(code: string) {
+  return apiFetch<{ verified: boolean; backupCodesRemaining: number }>("/api/auth/2fa/verify", {
+    method: "POST",
+    body: { code },
+  });
+}
+
+export async function regenerateBackupCodes(code: string) {
+  return apiFetch<{ backupCodes: string[]; backupCodesRemaining: number }>(
+    "/api/auth/2fa/backup-codes/regenerate",
+    { method: "POST", body: { code } },
+  );
+}
+
 export function googleAuthStartUrl(next = "/dashboard") {
   const params = new URLSearchParams({
     next,

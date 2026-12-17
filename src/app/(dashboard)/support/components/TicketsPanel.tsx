@@ -1,17 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { AttentionEyeIcon } from "@/app/(dashboard)/dashboard/components/attention-icons";
 import AdminPagination from "@/components/dashboard/AdminPagination";
+import { fetchAdminTickets, type AdminTicket } from "@/lib/admin-support-api";
 import {
   PRIORITY_FLAG,
   PRIORITY_STYLES,
-  SUPPORT_TICKETS,
   TICKET_STATUS_TABS,
-  ticketPath,
   type TicketStatus,
 } from "./support-data";
+import TicketDrawer from "./TicketDrawer";
 
 function SearchIcon() {
   return (
@@ -83,21 +82,49 @@ function FilterSelect({
 }
 
 export default function TicketsPanel() {
-  const router = useRouter();
+  const [tickets, setTickets] = useState<AdminTicket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [openId, setOpenId] = useState("");
   const [statusTab, setStatusTab] = useState<TicketStatus>("Open");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Category: All");
   const [priority, setPriority] = useState("Priority: All");
   const [assignee, setAssignee] = useState("Assignee: All");
 
-  const openTicket = (id: string) => {
-    const ticket = SUPPORT_TICKETS.find((row) => row.id === id);
-    if (ticket) router.push(ticketPath(ticket));
-  };
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminTickets()
+      .then((rows) => {
+        if (!cancelled) setTickets(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load tickets");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const counts = useMemo(() => {
+    const tally = Object.fromEntries(TICKET_STATUS_TABS.map((tab) => [tab.key, 0])) as Record<TicketStatus, number>;
+    for (const ticket of tickets) tally[ticket.status] += 1;
+    return tally;
+  }, [tickets]);
+
+  const assigneeOptions = useMemo(() => {
+    const names = new Set(tickets.map((ticket) => ticket.assignee).filter((name) => name && name !== "Unassigned"));
+    return ["Assignee: All", "Assignee: Unassigned", ...Array.from(names).map((name) => `Assignee: ${name}`)];
+  }, [tickets]);
+
+  const openTicket = (id: string) => setOpenId(id);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return SUPPORT_TICKETS.filter((item) => {
+    return tickets.filter((item) => {
       if (item.status !== statusTab) return false;
       if (category !== "Category: All" && `Category: ${item.category}` !== category) {
         return false;
@@ -117,7 +144,7 @@ export default function TicketsPanel() {
         item.assignee.toLowerCase().includes(q)
       );
     });
-  }, [statusTab, query, category, priority, assignee]);
+  }, [tickets, statusTab, query, category, priority, assignee]);
 
   const tabMeta = TICKET_STATUS_TABS.find((t) => t.key === statusTab) ?? TICKET_STATUS_TABS[0];
 
@@ -143,7 +170,7 @@ export default function TicketsPanel() {
                   active ? "bg-[#EAECF0] text-[#2A446B]" : "bg-[#F9F9F9] text-[#6C6C6C]"
                 }`}
               >
-                {item.count}
+                {counts[item.key]}
               </span>
             </button>
           );
@@ -188,15 +215,15 @@ export default function TicketsPanel() {
           value={assignee}
           options={[
             "Assignee: All",
-            "Assignee: Unassigned",
-            "Assignee: Amaka O.",
-            "Assignee: Chidi E.",
+            ...assigneeOptions.filter((option) => option !== "Assignee: All"),
           ]}
           onChange={setAssignee}
         />
       </div>
 
       <div className="overflow-hidden rounded-xl border border-[#E7E7E7] bg-white">
+        {error ? <p className="px-5 py-3 text-[13px] text-red-600">{error}</p> : null}
+        {loading ? <p className="px-5 py-6 text-[14px] text-[#6C6C6C]">Loading tickets…</p> : null}
         <div className="overflow-x-auto">
           <table className="min-w-[1000px] w-full border-collapse text-left">
             <thead>
@@ -273,7 +300,7 @@ export default function TicketsPanel() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 ? (
+              {!loading && filtered.length === 0 ? (
                 <tr>
                   <td
                     colSpan={6}
@@ -290,11 +317,20 @@ export default function TicketsPanel() {
         <AdminPagination
           summary={
             filtered.length === 0
-              ? `Showing 0 of ${tabMeta.count} ${tabMeta.noun}`
-              : `Showing 1–${filtered.length} of ${tabMeta.count} ${tabMeta.noun}`
+              ? `Showing 0 of ${counts[statusTab]} ${tabMeta.noun}`
+              : `Showing 1–${filtered.length} of ${counts[statusTab]} ${tabMeta.noun}`
           }
         />
       </div>
+      {openId ? (
+        <TicketDrawer
+          ticketId={openId}
+          onClose={() => setOpenId("")}
+          onUpdated={(ticket) => {
+            setTickets((list) => list.map((item) => (item.id === ticket.id ? { ...item, ...ticket } : item)));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

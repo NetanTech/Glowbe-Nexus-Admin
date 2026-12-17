@@ -11,6 +11,7 @@ export default function LiveCataloguePanel() {
   const [courses, setCourses] = useState<AdminCourse[]>([]);
   const [error, setError] = useState("");
   const [savingId, setSavingId] = useState("");
+  const [savedId, setSavedId] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -34,7 +35,8 @@ export default function LiveCataloguePanel() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const price = Number(form.get("price"));
-    const renewalPrice = Number(form.get("renewalPrice"));
+    const renewalRaw = String(form.get("renewalPrice") ?? "").trim();
+    const renewalPrice = renewalRaw === "" ? null : Number(renewalRaw);
     const youtubePlaylistUrl = String(form.get("youtubePlaylistUrl") || "");
     const videoIds = String(form.get("videoIds") || "")
       .split(/[\s,]+/)
@@ -42,16 +44,18 @@ export default function LiveCataloguePanel() {
       .filter(Boolean);
 
     setSavingId(course.id);
+    setSavedId("");
     setError("");
     try {
       const updated = await updateAdminCourse(course.id, {
         price,
-        renewalPrice: Number.isFinite(renewalPrice) ? renewalPrice : undefined,
+        renewalPrice,
         youtubePlaylistUrl,
         videoIds,
       });
       if (updated) {
         setCourses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+        setSavedId(updated.id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save course");
@@ -67,7 +71,7 @@ export default function LiveCataloguePanel() {
       {error ? <p className="text-[13px] text-red-600">{error}</p> : null}
       {courses.map((course) => (
         <form
-          key={course.id}
+          key={`${course.id}:${course.currency}:${course.price}:${course.renewalPrice ?? ""}:${course.youtubePlaylistUrl}:${course.videoIds.join(",")}`}
           onSubmit={(e) => onSave(e, course)}
           className="rounded-xl border border-[#E7E7E7] bg-white p-5"
         >
@@ -79,7 +83,13 @@ export default function LiveCataloguePanel() {
                 {course.accessType === "lifetime"
                   ? " · Lifetime"
                   : ` · ${course.accessDays}-day access`}
+                {course.currency === "USD" ? " · Charged in USD" : " · Not priced in USD yet"}
               </p>
+              {savedId === course.id ? (
+                <p className="mt-1 text-[12px] font-medium text-[#067647]">
+                  Saved. The next checkout and access email use these values.
+                </p>
+              ) : null}
             </div>
             <span
               className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${

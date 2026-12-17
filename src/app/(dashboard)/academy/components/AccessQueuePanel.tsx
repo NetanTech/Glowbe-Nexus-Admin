@@ -49,17 +49,33 @@ function QueueTable({
                 <p className="font-medium text-[#101828]">{item.buyerName}</p>
                 <p className="text-[12px] text-[#667085]">{item.buyerEmail}</p>
               </td>
-              <td className="px-4 py-3 font-medium text-[#101828]">{item.googleEmail || "—"}</td>
+              <td className="px-4 py-3 font-medium text-[#101828]">{item.googleEmail || "-"}</td>
               <td className="px-4 py-3">
-                <ul className="space-y-1">
+                <ul className="space-y-2">
                   {item.unlockedCourses.map((c) => (
                     <li key={c.id}>
                       <span className="font-medium text-[#101828]">{c.title}</span>
+                      {c.playlistUrl ? (
+                        <a
+                          href={c.playlistUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-0.5 block text-[11px] text-[#2A446B] underline"
+                        >
+                          Playlist
+                        </a>
+                      ) : (
+                        <span className="mt-0.5 block text-[11px] text-[#B54708]">Playlist not set</span>
+                      )}
                       {c.videoIds.length ? (
-                        <span className="ml-1 text-[11px] text-[#667085]">
-                          ({c.videoIds.length} video{c.videoIds.length === 1 ? "" : "s"})
+                        <span className="mt-0.5 block font-mono text-[11px] text-[#475467]">
+                          {c.videoIds.join(", ")}
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="mt-0.5 block text-[11px] text-[#B54708]">
+                          No video IDs yet. Add them on Catalogue.
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AuthApiError, verifyTwoFaCode } from "@/lib/auth-api";
 import type { Withdrawal } from "./payments-data";
 
 function ShieldTickIcon() {
@@ -45,10 +46,12 @@ export default function WithdrawalApproveModal({
 }: {
   item: Withdrawal;
   onClose: () => void;
-  onConfirm: (code: string) => void;
+  onConfirm: (code: string) => void | Promise<void>;
 }) {
   const [mounted, setMounted] = useState(false);
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
@@ -70,7 +73,23 @@ export default function WithdrawalApproveModal({
   if (!mounted) return null;
 
   const code = digits.join("");
-  const canSubmit = code.length === 6;
+  const canSubmit = code.length === 6 && !pending;
+
+  async function submit() {
+    if (!canSubmit) return;
+    setPending(true);
+    setError("");
+    try {
+      await verifyTwoFaCode(code);
+      await onConfirm(code);
+    } catch (err) {
+      setError(err instanceof AuthApiError ? err.message : "That code is incorrect. Try again.");
+      setDigits(["", "", "", "", "", ""]);
+      inputsRef.current[0]?.focus();
+    } finally {
+      setPending(false);
+    }
+  }
 
   function updateDigit(index: number, value: string) {
     const cleaned = value.replace(/\D/g, "");
@@ -185,12 +204,14 @@ export default function WithdrawalApproveModal({
                 />
               ))}
             </div>
+            {error ? <p className="mt-2 font-dm text-[13px] text-[#D92D20]">{error}</p> : null}
           </div>
 
           <div className="flex gap-3">
             <button
               type="button"
               onClick={onClose}
+              disabled={pending}
               className="flex h-12 flex-1 items-center justify-center rounded-lg border border-[#E7E7E7] bg-white font-dm text-[16px] font-medium tracking-[-0.32px] text-black hover:bg-[#F9F9F9]"
             >
               Cancel
@@ -198,10 +219,10 @@ export default function WithdrawalApproveModal({
             <button
               type="button"
               disabled={!canSubmit}
-              onClick={() => onConfirm(code)}
+              onClick={() => void submit()}
               className="flex h-12 flex-1 items-center justify-center rounded-lg bg-[#2A446B] font-dm text-[16px] font-medium tracking-[-0.32px] text-white hover:bg-[#243c5e] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Confirm &amp; send
+              {pending ? "Verifying…" : "Confirm & send"}
             </button>
           </div>
         </div>
