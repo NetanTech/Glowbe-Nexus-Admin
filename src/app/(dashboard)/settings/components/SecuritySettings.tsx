@@ -6,9 +6,13 @@ import {
   AuthApiError,
   confirmTwoFaSetup,
   disableTwoFa,
+  fetchSessions,
   fetchTwoFaStatus,
   regenerateBackupCodes,
+  revokeOtherSessions,
+  revokeSession,
   startTwoFaSetup,
+  type AuthSession,
   type TwoFaSetup,
 } from "@/lib/auth-api";
 
@@ -333,6 +337,8 @@ export default function SecuritySettings() {
   const [disableOpen, setDisableOpen] = useState(false);
   const [codesOpen, setCodesOpen] = useState(false);
   const [freshCodes, setFreshCodes] = useState<string[] | null>(null);
+  const [sessions, setSessions] = useState<AuthSession[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -347,6 +353,14 @@ export default function SecuritySettings() {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+    fetchSessions()
+      .then((rows) => {
+        if (!cancelled) setSessions(rows);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setSessionsLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -360,6 +374,7 @@ export default function SecuritySettings() {
   const enabledLabel = formatEnabledAt(enabledAt);
 
   return (
+    <>
     <section id="two-factor" className="mt-8 scroll-mt-24">
       <h2 className="font-dm text-[18px] font-semibold text-[#101828]">Two-factor authentication</h2>
       <p className="mt-1 max-w-xl text-[13px] text-[#667085]">
@@ -470,5 +485,66 @@ export default function SecuritySettings() {
         />
       ) : null}
     </section>
+
+    <section className="mt-8">
+      <h2 className="font-dm text-[18px] font-semibold text-[#101828]">Active sessions</h2>
+      <p className="mt-1 text-[13px] text-[#667085]">
+        Sign out a device to block it on its next request. Sign in again if this browser is not listed yet.
+      </p>
+      <div className="mt-4 rounded-2xl border border-[#EAECF0] bg-white">
+        {sessionsLoading ? (
+          <div className="h-16 animate-pulse bg-[#F9FAFB]" />
+        ) : sessions.length === 0 ? (
+          <p className="px-4 py-4 text-[13px] text-[#667085]">No tracked sessions yet.</p>
+        ) : (
+          sessions.map((s) => (
+            <div key={s.id} className="flex items-center justify-between gap-3 border-b border-[#F2F4F7] px-4 py-3 last:border-0">
+              <div>
+                <p className="text-[14px] font-medium text-[#101828]">
+                  {s.device}
+                  {s.current ? <span className="ml-2 text-[11px] font-semibold text-[#027A48]">This device</span> : null}
+                </p>
+                <p className="text-[12px] text-[#667085]">{s.ip} · {s.seen}</p>
+              </div>
+              {s.current ? null : (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await revokeSession(s.id);
+                      setSessions((list) => list.filter((row) => row.id !== s.id));
+                      flash("Signed out that device.");
+                    } catch (err) {
+                      flash(err instanceof Error ? err.message : "Could not sign out that session");
+                    }
+                  }}
+                  className="text-[12px] font-semibold text-[#D92D20]"
+                >
+                  Sign out
+                </button>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+      {sessions.length > 1 ? (
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await revokeOtherSessions();
+              setSessions((list) => list.filter((row) => row.current));
+              flash("Signed out of other sessions.");
+            } catch (err) {
+              flash(err instanceof Error ? err.message : "Could not sign out other sessions");
+            }
+          }}
+          className="mt-3 rounded-lg border border-[#EAECF0] px-3 py-2 text-[12px] font-semibold text-[#344054]"
+        >
+          Sign out of all other sessions
+        </button>
+      ) : null}
+    </section>
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ExportSquareIcon } from "@/app/(dashboard)/dashboard/components/kpi-icons";
 import { downloadBuyersCsv } from "@/lib/admin-academy-api";
+import AcademyOpsPanel from "./AcademyOpsPanel";
 import AccessQueuePanel from "./AccessQueuePanel";
 import CataloguePanel from "./CataloguePanel";
 import LiveCataloguePanel from "./LiveCataloguePanel";
@@ -21,7 +22,8 @@ const TABS = [
 ];
 
 const SUBTITLES: Record<PageTab, string> = {
-  catalogue: "Edit course prices, renewal prices, playlist links and private video IDs.",
+  catalogue:
+    "Set the manager email, preview videos, USD prices, renewal prices, playlist links and private video IDs. Checkout and access emails use whatever is saved here.",
   access: "Grant YouTube access after payment, and remove access after expiry.",
   purchases: "Legacy mock list. Use Access queues for live ops.",
   private: "Applicants pay a $50 consultation fee, book on Calendly, then you convert or decline.",
@@ -123,7 +125,10 @@ export default function AcademyHome() {
             })}
           </div>
           {catalogueKind === "courses" ? (
-            <LiveCataloguePanel />
+            <>
+              <AcademyOpsPanel />
+              <LiveCataloguePanel />
+            </>
           ) : (
             <CataloguePanel catalogueKind="mentorship" />
           )}

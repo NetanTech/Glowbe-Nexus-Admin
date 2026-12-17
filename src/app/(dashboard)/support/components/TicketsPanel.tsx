@@ -1,14 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AttentionEyeIcon } from "@/app/(dashboard)/dashboard/components/attention-icons";
+import { fetchAdminTickets, type AdminTicket } from "@/lib/admin-support-api";
 import {
   PRIORITY_FLAG,
   PRIORITY_STYLES,
-  SUPPORT_TICKETS,
   TICKET_STATUS_TABS,
   type TicketStatus,
 } from "./support-data";
+import TicketDrawer from "./TicketDrawer";
 
 function SearchIcon() {
   return (
@@ -80,15 +81,47 @@ function FilterSelect({
 }
 
 export default function TicketsPanel() {
+  const [tickets, setTickets] = useState<AdminTicket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [openId, setOpenId] = useState("");
   const [statusTab, setStatusTab] = useState<TicketStatus>("Open");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Category: All");
   const [priority, setPriority] = useState("Priority: All");
   const [assignee, setAssignee] = useState("Assignee: All");
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminTickets()
+      .then((rows) => {
+        if (!cancelled) setTickets(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load tickets");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const counts = useMemo(() => {
+    const tally = Object.fromEntries(TICKET_STATUS_TABS.map((tab) => [tab.key, 0])) as Record<TicketStatus, number>;
+    for (const ticket of tickets) tally[ticket.status] += 1;
+    return tally;
+  }, [tickets]);
+
+  const assigneeOptions = useMemo(() => {
+    const names = new Set(tickets.map((ticket) => ticket.assignee).filter((name) => name && name !== "Unassigned"));
+    return ["Assignee: All", "Assignee: Unassigned", ...Array.from(names).map((name) => `Assignee: ${name}`)];
+  }, [tickets]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return SUPPORT_TICKETS.filter((item) => {
+    return tickets.filter((item) => {
       if (item.status !== statusTab) return false;
       if (category !== "Category: All" && `Category: ${item.category}` !== category) {
         return false;
@@ -108,7 +141,7 @@ export default function TicketsPanel() {
         item.assignee.toLowerCase().includes(q)
       );
     });
-  }, [statusTab, query, category, priority, assignee]);
+  }, [tickets, statusTab, query, category, priority, assignee]);
 
   const tabMeta = TICKET_STATUS_TABS.find((t) => t.key === statusTab) ?? TICKET_STATUS_TABS[0];
 
@@ -134,7 +167,7 @@ export default function TicketsPanel() {
                   active ? "bg-[#EAECF0] text-[#2A446B]" : "bg-[#F9F9F9] text-[#6C6C6C]"
                 }`}
               >
-                {item.count}
+                {counts[item.key]}
               </span>
             </button>
           );
@@ -179,15 +212,15 @@ export default function TicketsPanel() {
           value={assignee}
           options={[
             "Assignee: All",
-            "Assignee: Unassigned",
-            "Assignee: Amaka O.",
-            "Assignee: Chidi E.",
+            ...assigneeOptions.filter((option) => option !== "Assignee: All"),
           ]}
           onChange={setAssignee}
         />
       </div>
 
       <div className="overflow-hidden rounded-xl border border-[#E7E7E7] bg-white">
+        {error ? <p className="text-[13px] text-red-600">{error}</p> : null}
+        {loading ? <p className="px-5 py-6 text-[14px] text-[#6C6C6C]">Loading tickets…</p> : null}
         <div className="overflow-x-auto">
           <table className="min-w-[1100px] w-full border-collapse text-left">
             <thead>
@@ -253,6 +286,7 @@ export default function TicketsPanel() {
                     <button
                       type="button"
                       aria-label={`View ${item.ticketId}`}
+                      onClick={() => setOpenId(item.id)}
                       className="inline-flex items-center justify-center text-[#667085] hover:opacity-70"
                     >
                       <AttentionEyeIcon />
@@ -277,8 +311,8 @@ export default function TicketsPanel() {
         <div className="flex flex-col gap-3 border-t border-[#E7E7E7] px-6 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-dm text-[13px] text-[#6C6C6C]">
             {filtered.length === 0
-              ? `Showing 0 of ${tabMeta.count} ${tabMeta.noun}`
-              : `Showing 1–${filtered.length} of ${tabMeta.count} ${tabMeta.noun}`}
+              ? `Showing 0 of ${counts[statusTab]} ${tabMeta.noun}`
+              : `Showing 1–${filtered.length} of ${counts[statusTab]} ${tabMeta.noun}`}
           </p>
           <div className="flex items-center gap-1">
             <button
@@ -302,6 +336,15 @@ export default function TicketsPanel() {
           </div>
         </div>
       </div>
+      {openId ? (
+        <TicketDrawer
+          ticketId={openId}
+          onClose={() => setOpenId("")}
+          onUpdated={(ticket) => {
+            setTickets((list) => list.map((item) => (item.id === ticket.id ? { ...item, ...ticket } : item)));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

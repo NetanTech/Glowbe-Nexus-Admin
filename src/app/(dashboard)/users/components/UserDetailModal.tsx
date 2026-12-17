@@ -19,6 +19,8 @@ import {
   fetchAdminUser,
   updateUserStatus,
 } from "@/lib/admin-users-api";
+import { fetchAdminTickets, type AdminTicket } from "@/lib/admin-support-api";
+import TicketDrawer from "@/app/(dashboard)/support/components/TicketDrawer";
 import CountryFlag from "./CountryFlag";
 import FreezeAccountModal from "./FreezeAccountModal";
 import ManualCreditDebitModal from "./ManualCreditDebitModal";
@@ -55,10 +57,13 @@ const PURCHASE_PAYMENT_STYLES = {
 const purchasePaymentChipClass =
   "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[14px] font-normal leading-5";
 
-const TICKET_STATUS_STYLES = {
+const TICKET_STATUS_STYLES: Record<string, string> = {
   Open: "bg-[#FFFBE7] text-[#E8C309]",
+  "In progress": "bg-[#FEF4E2] text-[#D97706]",
+  "Awaiting user": "bg-[#F2F4F7] text-[#475467]",
   Resolved: "bg-[#E7F5EC] text-[#0E8938]",
-} as const;
+  Closed: "bg-[#F2F4F7] text-[#667085]",
+};
 
 type TabIconProps = { size?: number; className?: string };
 
@@ -848,7 +853,10 @@ export default function UserDetailModal({
   const [unfreezeOpen, setUnfreezeOpen] = useState(false);
   const [creditDebitOpen, setCreditDebitOpen] = useState(false);
   const [deletionOpen, setDeletionOpen] = useState(false);
+  const [accountTickets, setAccountTickets] = useState<AdminTicket[] | null>(null);
+  const [openTicketId, setOpenTicketId] = useState("");
   const moreRef = useRef<HTMLDivElement>(null);
+  const liveAccount = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
   const showDualWallets = user.countryCode === "NG" || user.segment === "both";
   const nestedModalOpen =
     freezeOpen || unfreezeOpen || creditDebitOpen || deletionOpen;
@@ -889,6 +897,35 @@ export default function UserDetailModal({
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [moreOpen]);
+
+  useEffect(() => {
+    if (!liveAccount) return;
+    let cancelled = false;
+    fetchAdminTickets(user.id)
+      .then((rows) => {
+        if (!cancelled) setAccountTickets(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setAccountTickets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveAccount, user.id]);
+
+  const shownTickets = liveAccount
+    ? (accountTickets ?? []).map((ticket) => ({
+        id: ticket.id,
+        title: ticket.title,
+        meta: ticket.ticketId,
+        category: ticket.category,
+        assignee: ticket.assignee,
+        status: ticket.status,
+      }))
+    : (user.supportTickets && user.supportTickets.length > 0
+        ? user.supportTickets
+        : DEFAULT_SUPPORT_TICKETS
+      ).map((ticket) => ({ ...ticket, id: "" }));
 
   if (!mounted) return null;
 
@@ -1779,10 +1816,16 @@ export default function UserDetailModal({
                     </tr>
                   </thead>
                   <tbody>
-                    {(user.supportTickets && user.supportTickets.length > 0
-                      ? user.supportTickets
-                      : DEFAULT_SUPPORT_TICKETS
-                    ).map((ticket) => (
+                    {shownTickets.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-8 text-center text-[13px] text-[#6C6C6C]">
+                          {liveAccount && accountTickets === null
+                            ? "Loading tickets…"
+                            : "No support tickets yet."}
+                        </td>
+                      </tr>
+                    ) : (
+                      shownTickets.map((ticket) => (
                       <tr key={ticket.meta} className="border-t border-[#E7E7E7]">
                         <td className="px-4 py-3">
                           <p className="text-[14px] font-medium leading-5 tracking-[-0.28px] text-black">
@@ -1801,7 +1844,7 @@ export default function UserDetailModal({
                         <td className="px-3 py-3">
                           <div className="flex items-center gap-2">
                             <span
-                              className={`inline-flex h-6 items-center rounded-full px-3 text-[14px] ${TICKET_STATUS_STYLES[ticket.status]}`}
+                              className={`inline-flex h-6 items-center rounded-full px-3 text-[14px] ${TICKET_STATUS_STYLES[ticket.status] || ""}`}
                             >
                               {ticket.status}
                             </span>
@@ -1809,6 +1852,7 @@ export default function UserDetailModal({
                             <button
                               type="button"
                               aria-label={`View ${ticket.meta}`}
+                              onClick={() => ticket.id && setOpenTicketId(ticket.id)}
                               className="inline-flex size-[18px] shrink-0 items-center justify-center text-[#242424] hover:opacity-70 [&_svg]:size-[18px]"
                             >
                               <AttentionEyeIcon />
@@ -1816,10 +1860,20 @@ export default function UserDetailModal({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
+              {openTicketId ? (
+                <TicketDrawer
+                  ticketId={openTicketId}
+                  onClose={() => setOpenTicketId("")}
+                  onUpdated={() => {
+                    void fetchAdminTickets(user.id).then(setAccountTickets).catch(() => undefined);
+                  }}
+                />
+              ) : null}
             </div>
           ) : tab === "Activity" ? (
             <div className="space-y-6">
