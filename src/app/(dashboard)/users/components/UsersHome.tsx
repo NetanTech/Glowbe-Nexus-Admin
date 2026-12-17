@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AttentionEyeIcon } from "@/app/(dashboard)/dashboard/components/attention-icons";
 import { ExportSquareIcon } from "@/app/(dashboard)/dashboard/components/kpi-icons";
+import AdminPagination from "@/components/dashboard/AdminPagination";
 import {
   downloadUsersCsv,
   fetchAdminUser,
@@ -415,12 +416,14 @@ export default function UsersHome() {
               </table>
             </div>
 
-            <div className="flex flex-col gap-3 border-t border-[#EAECF0] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[13px] text-[#667085]">
-                Showing {filtered.length} of {segments.find((s) => s.key === segment)?.count || meta.total}{" "}
-                {segments.find((s) => s.key === segment)?.noun || "users"}
-              </p>
-            </div>
+            <AdminPagination
+              summary={(() => {
+                const current = segments.find((item) => item.key === segment);
+                const total = current?.count || String(meta.total);
+                const noun = current?.noun || "users";
+                return `Showing ${filtered.length} of ${total} ${noun}`;
+              })()}
+            />
           </div>
 
           {selectedUser ? (
