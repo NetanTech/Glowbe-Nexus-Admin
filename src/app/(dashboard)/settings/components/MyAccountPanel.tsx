@@ -1,6 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  fetchAdminNotificationPrefs,
+  saveAdminNotificationPrefs,
+} from "@/lib/admin-notifications-api";
 import { ACCOUNT_NOTIFICATIONS, ACCOUNT_SESSIONS } from "./settings-data";
 
 function KeyIcon() {
@@ -113,6 +117,14 @@ export default function MyAccountPanel() {
   const [notifications, setNotifications] = useState(
     Object.fromEntries(ACCOUNT_NOTIFICATIONS.map((item) => [item.id, item.defaultOn])),
   );
+
+  useEffect(() => {
+    fetchAdminNotificationPrefs()
+      .then((prefs) => {
+        setNotifications((prev) => ({ ...prev, ...prefs }));
+      })
+      .catch(() => undefined);
+  }, []);
 
   return (
     <div className="rounded-xl border border-[#E7E7E7] bg-white px-5 sm:px-6">
@@ -238,12 +250,15 @@ export default function MyAccountPanel() {
               <Toggle
                 label={item.label}
                 on={Boolean(notifications[item.id])}
-                onChange={(next) =>
-                  setNotifications((prev) => ({
-                    ...prev,
-                    [item.id]: next,
-                  }))
-                }
+                onChange={(next) => {
+                  setNotifications((prev) => {
+                    const updated = { ...prev, [item.id]: next };
+                    void saveAdminNotificationPrefs(updated).catch(() => {
+                      setNotifications(prev);
+                    });
+                    return updated;
+                  });
+                }}
               />
             </div>
           ))}
