@@ -1,8 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { BellIcon } from "@/components/icons";
+import {
+  adminNotificationTime,
+  fetchAdminNotifications,
+  markAdminNotificationRead,
+  markAllAdminNotificationsRead,
+  type AdminNotification,
+} from "@/lib/admin-notifications-api";
 import {
   AttentionCrownIcon,
   AttentionMessagesIcon,
@@ -12,59 +20,7 @@ import {
 } from "@/app/(dashboard)/dashboard/components/attention-icons";
 import { panel } from "./ui";
 
-type NotifIcon = "money-send" | "money-change" | "shield" | "crown" | "messages";
-
-type AdminNotification = {
-  id: string;
-  title: string;
-  body: string;
-  time: string;
-  unread: boolean;
-  icon: NotifIcon;
-};
-
-const NOTIFICATIONS: AdminNotification[] = [
-  {
-    id: "1",
-    title: "3 withdrawals waiting over 18 hours",
-    body: "Oldest: WDR-55K90T2A · $1,500.00",
-    time: "2m ago",
-    unread: true,
-    icon: "money-send",
-  },
-  {
-    id: "2",
-    title: "FX feed failed",
-    body: "Using last good rate from 06:00 WAT",
-    time: "3h ago",
-    unread: true,
-    icon: "money-change",
-  },
-  {
-    id: "3",
-    title: "Dojah responding slowly",
-    body: "3 checks pending more than 2 hours",
-    time: "3h ago",
-    unread: true,
-    icon: "shield",
-  },
-  {
-    id: "4",
-    title: "New private application",
-    body: "Rahul Patel · $50 paid",
-    time: "5h ago",
-    unread: false,
-    icon: "crown",
-  },
-  {
-    id: "5",
-    title: "Ticket assigned to you",
-    body: "TCK-10501 · Withdrawal still under review",
-    time: "Yesterday",
-    unread: false,
-    icon: "messages",
-  },
-];
+type NotifIcon = AdminNotification["icon"];
 
 const ICONS: Record<NotifIcon, ComponentType<{ className?: string }>> = {
   "money-send": AttentionMoneySendIcon,
@@ -83,10 +39,23 @@ const ICON_WELL: Record<NotifIcon, string> = {
 };
 
 export default function NotificationsPanel() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState(NOTIFICATIONS);
+  const [items, setItems] = useState<AdminNotification[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
   const unread = items.filter((n) => n.unread).length;
+
+  const load = useCallback(() => {
+    fetchAdminNotifications()
+      .then(setItems)
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    load();
+    const id = window.setInterval(load, 30000);
+    return () => window.clearInterval(id);
+  }, [load]);
 
   useEffect(() => {
     if (!open) return;
@@ -106,10 +75,16 @@ export default function NotificationsPanel() {
 
   function markAllRead() {
     setItems((list) => list.map((n) => ({ ...n, unread: false })));
+    void markAllAdminNotificationsRead().catch(() => load());
   }
 
-  function markOne(id: string) {
-    setItems((list) => list.map((n) => (n.id === id ? { ...n, unread: false } : n)));
+  function openOne(item: AdminNotification) {
+    setItems((list) => list.map((n) => (n.id === item.id ? { ...n, unread: false } : n)));
+    void markAdminNotificationRead(item.id).catch(() => load());
+    if (item.href) {
+      setOpen(false);
+      router.push(item.href);
+    }
   }
 
   return (
@@ -142,13 +117,16 @@ export default function NotificationsPanel() {
           </div>
 
           <ul className="max-h-[440px] overflow-y-auto">
+            {items.length === 0 ? (
+              <li className="px-5 py-8 text-center text-[13px] text-[#667085]">No notifications yet.</li>
+            ) : null}
             {items.map((n) => {
-              const Icon = ICONS[n.icon];
+              const Icon = ICONS[n.icon] || ICONS.messages;
               return (
                 <li key={n.id}>
                   <button
                     type="button"
-                    onClick={() => markOne(n.id)}
+                    onClick={() => openOne(n)}
                     className={`flex w-full gap-3 border-b border-[#EAECF0] px-4 py-3.5 text-left transition-colors last:border-b-0 hover:bg-[#F9FAFB] ${
                       n.unread ? "bg-[#F5F7F9]" : "bg-white"
                     }`}
@@ -163,7 +141,7 @@ export default function NotificationsPanel() {
                         <span className="text-[14px] font-semibold leading-5 text-[#17253B]">
                           {n.title}
                         </span>
-                        <span className="shrink-0 pt-0.5 text-[12px] text-[#98A2B3]">{n.time}</span>
+                        <span className="shrink-0 pt-0.5 text-[12px] text-[#98A2B3]">{adminNotificationTime(n.createdAt)}</span>
                       </span>
                       <span className="mt-1 block text-[13px] leading-5 text-[#667085]">{n.body}</span>
                     </span>
