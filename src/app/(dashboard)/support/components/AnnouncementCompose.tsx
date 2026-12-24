@@ -17,7 +17,7 @@ const AUDIENCES = [
   "Specific plan",
 ] as const;
 
-const CHANNELS = ["In-app", "Email", "Push", "SMS"] as const;
+const CHANNELS = ["In-app", "Email", "SMS"] as const;
 
 function InfoIcon() {
   return (
