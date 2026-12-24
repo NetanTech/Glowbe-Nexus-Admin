@@ -15,7 +15,7 @@ const TABS = [
 const SUBTITLES: Record<PageTab, string> = {
   tickets: "Reply to users, set priority and assign tickets.",
   announcements:
-    "Broadcast updates to all users or a segment by in-app, email, SMS or push.",
+    "Broadcast updates to all users or a segment by in-app, email, or SMS.",
 };
 
 export default function SupportHome() {

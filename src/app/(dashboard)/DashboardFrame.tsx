@@ -17,11 +17,13 @@ export default function DashboardFrame({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [ready, setReady] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       if (!readAccessToken()) {
+        setSignedOut(true);
         router.replace("/login");
         return;
       }
@@ -61,13 +63,7 @@ export default function DashboardFrame({ children }: { children: React.ReactNode
     };
   }, [router, pathname]);
 
-  if (!ready) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-brand text-sm text-white/80">
-        Checking staff session...
-      </div>
-    );
-  }
+  if (signedOut || !ready) return null;
 
   return (
     <div className="flex h-screen bg-brand pt-3">
